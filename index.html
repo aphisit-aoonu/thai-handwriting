@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>ลายมือไทย</title>
+    <link rel="stylesheet" href="/src/app/style.css" />
+  </head>
+  <body>
+    <header class="bar">
+      <h1>ลายมือไทย</h1>
+      <label class="btn primary">
+        เปิด PDF
+        <input id="file" type="file" accept="application/pdf" hidden />
+      </label>
+      <label class="field">สไตล์
+        <select id="style"></select>
+      </label>
+      <label class="field">หมึก
+        <select id="ink">
+          <option value="0.10,0.22,0.69">น้ำเงิน</option>
+          <option value="0.08,0.08,0.10">ดำ</option>
+          <option value="0.75,0.10,0.12">แดง</option>
+        </select>
+      </label>
+      <label class="field">ความเป็นธรรมชาติ
+        <input id="natural" type="range" min="0" max="2" step="0.1" value="1" />
+      </label>
+      <button id="save" class="btn" disabled>บันทึก PDF</button>
+    </header>
+
+    <main class="layout">
+      <section id="pages" class="pages">
+        <div class="empty">
+          <p><b>เปิด PDF</b> แล้วลากกรอบบนส่วนที่อยากให้เป็นลายมือ</p>
+          <p class="muted">ส่วนนอกกรอบจะเหมือนเดิมทุกอย่าง · ไฟล์ไม่ถูกส่งออกจากเครื่องคุณ</p>
+        </div>
+      </section>
+      <aside class="panel">
+        <h2>เลือกตามสีตัวอักษร</h2>
+        <p class="muted small">กดสีที่อยากเปลี่ยน แอปสร้างกรอบให้ทุกหน้า</p>
+        <div id="colors" class="chips"><span class="muted">เปิด PDF ก่อน</span></div>
+        <h2 class="mt">กรอบที่เลือก</h2>
+        <p id="hint" class="muted">ยังไม่มีกรอบ — ลากบนหน้ากระดาษเพื่อสร้าง</p>
+        <ol id="boxes" class="boxes"></ol>
+      </aside>
+    </main>
+    <script type="module" src="/src/app/main.ts"></script>
+  </body>
+</html>
