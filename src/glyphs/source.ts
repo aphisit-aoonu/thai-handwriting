@@ -17,6 +17,8 @@ export interface GlyphSource {
   /** top of lowercase-height Thai consonants (e.g. ก) */
   xHeight: number;
   get(ch: string, variant?: string): GlyphShape | null;
+  /** several hand-written versions of the same letter, picked at random when drawing */
+  variants?(ch: string): GlyphShape[] | undefined;
 }
 
 function shapeOf(key: string, g: opentype.Glyph): GlyphShape {

@@ -1,4 +1,12 @@
+import '@fontsource/sriracha/thai-400.css';
+import '@fontsource/sriracha/latin-400.css';
 import { loadFont } from '../glyphs/fonts';
+import type { GlyphSource } from '../glyphs/source';
+import { toPx, UserSource } from '../glyphs/user';
+import { GUIDE, mountPad } from '../hand/pad';
+import { loadSamples, type Samples } from '../hand/store';
+import { measureSlant } from '../hand/strokes';
+import type { HandStyle } from '../style/presets';
 import { flattenPage, openPdf, textInBox, writePdf, type PdfBox, type PdfDoc } from '../pdf/pdf';
 import { bucketOf, inkColor, runsToBoxes, type TextRun } from '../pdf/colorRuns';
 import { composeBox } from '../render/compose';
@@ -16,7 +24,129 @@ const hintEl = $('hint');
 const colorsEl = $('colors');
 let runs: TextRun[] = [];
 
+const MINE = 'mine';
+let samples: Samples = await loadSamples();
+let mine: { src: GlyphSource; st: HandStyle } | null = null;
+styleSel.add(new Option('✍️ ลายมือของฉัน', MINE));
 for (const p of PRESETS) styleSel.add(new Option(p.name, p.id));
+styleSel.value = Object.keys(samples).length ? MINE : PRESETS[0].id;
+
+const padView = $('padView');
+let pad: ReturnType<typeof mountPad> | null = null;
+const PREVIEW_TEXT = 'ลายมือของฉัน ทดสอบ กดบมอรนสปา 123';
+
+function openPad() {
+  padView.hidden = false;
+  pad ??= mountPad(padView, samples, async () => {
+    mine = null;
+    await drawPadPreview();
+    refresh();
+  });
+  drawPadPreview();
+}
+
+async function drawPadPreview() {
+  const c = padView.querySelector<HTMLCanvasElement>('[data-preview]')!;
+  const r = c.getBoundingClientRect();
+  c.width = Math.round(r.width * devicePixelRatio);
+  c.height = Math.round(r.height * devicePixelRatio);
+  const ctx = c.getContext('2d')!;
+  ctx.clearRect(0, 0, c.width, c.height);
+  if (!Object.keys(samples).length) return;
+  mine = null;
+  const { src, st } = await source(MINE);
+  const out = composeBox(PREVIEW_TEXT, src, st, { w: r.width, h: r.height }, { maxSize: 34, minSize: 10, seed: 7, natural: Number(naturalIn.value) });
+  ctx.scale(devicePixelRatio, devicePixelRatio);
+  ctx.fillStyle = inkCss();
+  for (const run of out.inks) { ctx.globalAlpha = run.opacity; ctx.fill(new Path2D(run.d)); }
+}
+
+padView.querySelector('[data-close]')!.addEventListener('click', () => {
+  padView.hidden = true;
+  if (Object.keys(samples).length) styleSel.value = MINE;
+  mine = null;
+  buildCards();
+  refresh();
+});
+
+const cardsEl = $('styleCards');
+const dotsEl = $('inkDots');
+const CARD_TEXT = 'สวัสดีค่ะ Hello 123';
+
+async function paintSample(c: HTMLCanvasElement, id: string) {
+  const r = c.getBoundingClientRect();
+  c.width = Math.round(r.width * devicePixelRatio);
+  c.height = Math.round(r.height * devicePixelRatio);
+  const ctx = c.getContext('2d')!;
+  const { src, st } = await source(id);
+  const out = composeBox(CARD_TEXT, src, st, { w: r.width, h: r.height }, { maxSize: 22, minSize: 10, seed: 11, natural: Number(naturalIn.value) });
+  ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  ctx.fillStyle = inkCss();
+  for (const run of out.inks) { ctx.globalAlpha = run.opacity; ctx.fill(new Path2D(run.d)); }
+}
+
+function buildCards() {
+  cardsEl.innerHTML = '';
+  const hasMine = Object.keys(samples).length > 0;
+  const list = [{ id: MINE, name: 'ลายมือของฉัน' }, ...PRESETS];
+  for (const s of list) {
+    const card = document.createElement('button');
+    card.className = 'card' + (s.id === styleSel.value ? ' on' : '');
+    card.dataset.id = s.id;
+    const c = document.createElement('canvas');
+    const name = document.createElement('span');
+    name.className = 'card-name';
+    name.textContent = s.name;
+    card.append(c, name);
+    if (s.id === MINE) {
+      card.classList.add('mine');
+      if (!hasMine) {
+        c.remove();
+        const t = document.createElement('span');
+        t.className = 'card-write';
+        t.textContent = '+ เขียนเอง';
+        card.prepend(t);
+      } else {
+        const re = document.createElement('span');
+        re.className = 'card-edit';
+        re.textContent = 'เขียนเพิ่ม';
+        re.addEventListener('click', (e) => { e.stopPropagation(); openPad(); });
+        card.append(re);
+      }
+    }
+    card.addEventListener('click', () => {
+      if (s.id === MINE && !hasMine) return openPad();
+      styleSel.value = s.id;
+      for (const x of Array.from(cardsEl.children)) x.classList.toggle('on', (x as HTMLElement).dataset.id === s.id);
+      refresh();
+    });
+    cardsEl.append(card);
+  }
+  requestAnimationFrame(() => {
+    for (const card of Array.from(cardsEl.querySelectorAll<HTMLElement>('.card'))) {
+      const c = card.querySelector('canvas');
+      if (c) paintSample(c, card.dataset.id!);
+    }
+  });
+}
+
+function buildDots() {
+  dotsEl.innerHTML = '';
+  for (const o of Array.from(inkSel.options)) {
+    const d = document.createElement('button');
+    d.className = 'dot' + (o.value === inkSel.value ? ' on' : '');
+    d.title = o.text;
+    d.style.setProperty('--c', `rgb(${o.value.split(',').map((v) => Math.round(Number(v) * 255)).join(',')})`);
+    d.innerHTML = `<i></i>${o.text}`;
+    d.addEventListener('click', () => {
+      inkSel.value = o.value;
+      buildDots();
+      buildCards();
+      refresh();
+    });
+    dotsEl.append(d);
+  }
+}
 
 interface PageView {
   el: HTMLDivElement;
@@ -25,6 +155,7 @@ interface PageView {
   scale: number;
   /** PDF user-space origin + page height for coordinate conversion */
   viewBox: number[];
+  baseW: number;
 }
 
 let pdfBytes: ArrayBuffer | null = null;
@@ -39,18 +170,63 @@ const style = () => PRESETS.find((p) => p.id === styleSel.value) ?? PRESETS[0];
 const ink = () => inkSel.value.split(',').map(Number) as [number, number, number];
 const inkCss = () => `rgb(${ink().map((v) => Math.round(v * 255)).join(',')})`;
 
-fileInput.addEventListener('change', async () => {
-  const f = fileInput.files?.[0];
-  if (!f) return;
+type Mode = 'start' | 'preview' | 'edit';
+function setMode(m: Mode) {
+  document.body.classList.remove('mode-start', 'mode-preview', 'mode-edit');
+  document.body.classList.add(`mode-${m}`);
+  if (m !== 'start') buildCards();
+  relayout();
+}
+buildDots();
+
+let fileName = 'document.pdf';
+
+async function loadFile(f: File) {
+  fileName = f.name;
   pdfBytes = await f.arrayBuffer();
   doc = await openPdf(pdfBytes);
   boxes = [];
   runs = [];
+  boxColour.clear();
+  setMode('preview');
+  pagesEl.innerHTML = '<div class="loading">กำลังแปลงเป็นลายมือ…</div>';
   colorsEl.innerHTML = '<span class="muted">กำลังอ่านสีตัวอักษร…</span>';
   await renderPages();
   showColours();
+  for (const c of colourList) if (!isQuestionColour(c.id)) await addBoxesForColour(c.id);
   refresh();
+  if (!colourList.length) setMode('edit');
+}
+
+fileInput.addEventListener('change', async () => {
+  const f = fileInput.files?.[0];
+  fileInput.value = '';
+  if (f) await loadFile(f);
 });
+
+addEventListener('dragover', (e) => e.preventDefault());
+addEventListener('drop', async (e) => {
+  e.preventDefault();
+  const f = Array.from(e.dataTransfer?.files ?? []).find((x) => x.type === 'application/pdf' || /\.pdf$/i.test(x.name));
+  if (f) await loadFile(f);
+});
+
+$('toEdit').addEventListener('click', () => setMode('edit'));
+$('toPreview').addEventListener('click', () => setMode('preview'));
+
+let resizeT = 0;
+addEventListener('resize', () => { clearTimeout(resizeT); resizeT = window.setTimeout(relayout, 150); });
+
+/** Fit pages to the column width; box overlays are redrawn from PDF coordinates. */
+function relayout() {
+  if (!pages.length) return;
+  const avail = Math.min(pagesEl.clientWidth || 800, 1000);
+  for (const pv of pages) {
+    pv.scale = avail / pv.baseW;
+    pv.el.style.width = `${pv.baseW * pv.scale}px`;
+  }
+  refresh();
+}
 
 type PdfPage = Awaited<ReturnType<PdfDoc['getPage']>>;
 type Viewport = ReturnType<PdfPage['getViewport']>;
@@ -73,37 +249,87 @@ async function colourRuns(page: PdfPage, pageIndex: number, ctx: CanvasRendering
   return out;
 }
 
+const convertEl = $('convertChips');
+const boxColour = new Map<number, string>();
+let colourList: { id: string; name: string; n: number; rgb: [number, number, number] }[] = [];
+const isQuestionColour = (id: string) => id === 'black' || id === 'gray';
+
+function colourChip(c: (typeof colourList)[number]) {
+  const btn = document.createElement('button');
+  btn.className = 'chip';
+  btn.dataset.colour = c.id;
+  btn.innerHTML = `<i style="background:rgb(${c.rgb.map(Math.round).join(',')})"></i>ตัวสี${c.name} <small>${c.n}</small>`;
+  btn.addEventListener('click', () => toggleColour(c.id));
+  return btn;
+}
+
 function showColours() {
-  const counts = new Map<string, { name: string; n: number; rgb: [number, number, number] }>();
+  const counts = new Map<string, (typeof colourList)[number]>();
   for (const r of runs) {
     const b = bucketOf(r.rgb);
-    const c = counts.get(b.id) ?? { name: b.name, n: 0, rgb: r.rgb };
+    const c = counts.get(b.id) ?? { id: b.id, name: b.name, n: 0, rgb: r.rgb };
     c.n++;
     counts.set(b.id, c);
   }
+  colourList = [...counts.values()].sort((a, b) => b.n - a.n);
   colorsEl.innerHTML = '';
-  if (!counts.size) {
+  convertEl.innerHTML = '';
+  if (!colourList.length) {
     colorsEl.innerHTML = '<span class="muted">ไฟล์นี้ไม่มีข้อความให้เลือก (อาจเป็นไฟล์สแกน) — ลากกรอบแล้วพิมพ์เองได้</span>';
-    return;
   }
-  for (const [id, c] of [...counts].sort((a, b) => b[1].n - a[1].n)) {
-    const btn = document.createElement('button');
-    btn.className = 'chip';
-    btn.innerHTML = `<i style="background:rgb(${c.rgb.map(Math.round).join(',')})"></i>ตัวสี${c.name} <small>${c.n}</small>`;
-    btn.addEventListener('click', () => addBoxesForColour(id, btn));
-    colorsEl.append(btn);
+  for (const c of colourList) {
+    colorsEl.append(colourChip(c));
+    convertEl.append(colourChip(c));
+  }
+  const all = document.createElement('button');
+  all.className = 'chip strong';
+  all.textContent = 'แปลงทั้งหมด';
+  all.addEventListener('click', convertAll);
+  const own = document.createElement('button');
+  own.className = 'chip';
+  own.textContent = 'เลือกเอง (ลากกรอบ)';
+  own.addEventListener('click', () => setMode('edit'));
+  if (colourList.length) convertEl.append(all);
+  convertEl.append(own);
+}
+
+function syncColourChips() {
+  const on = new Set(boxColour.values());
+  const live = new Set(boxes.map((b) => boxColour.get(b.id)));
+  for (const btn of Array.from(document.querySelectorAll<HTMLButtonElement>('button[data-colour]'))) {
+    btn.classList.toggle('on', on.has(btn.dataset.colour!) && live.has(btn.dataset.colour!));
   }
 }
 
-async function addBoxesForColour(id: string, btn: HTMLButtonElement) {
+async function addBoxesForColour(id: string) {
   if (!doc) return;
-  btn.disabled = true;
   const picked = runs.filter((r) => bucketOf(r.rgb).id === id);
   for (const g of runsToBoxes(picked)) {
     const found = await textInBox(doc, g);
-    boxes.push({ id: nextId++, ...g, text: found.text, textSize: found.size || 14 });
+    const box = { id: nextId++, ...g, text: found.text, textSize: found.size || 14 };
+    boxColour.set(box.id, id);
+    boxes.push(box);
   }
-  refresh();
+}
+
+let busy = false;
+async function toggleColour(id: string) {
+  if (busy) return;
+  busy = true;
+  try {
+    if (boxes.some((b) => boxColour.get(b.id) === id)) boxes = boxes.filter((b) => boxColour.get(b.id) !== id);
+    else await addBoxesForColour(id);
+    refresh();
+  } finally { busy = false; }
+}
+
+async function convertAll() {
+  if (busy) return;
+  busy = true;
+  try {
+    for (const c of colourList) if (!boxes.some((b) => boxColour.get(b.id) === c.id)) await addBoxesForColour(c.id);
+    refresh();
+  } finally { busy = false; }
 }
 
 async function renderPages() {
@@ -132,9 +358,16 @@ async function renderPages() {
     pagesEl.append(el);
     const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
     await page.render({ canvasContext: ctx, viewport: vp }).promise;
-    const pv: PageView = { el, overlay, scale, viewBox: base.viewBox };
+    const pv: PageView = { el, overlay, scale, viewBox: base.viewBox, baseW: base.width };
     pages.push(pv);
-    runs.push(...(await colourRuns(page, i, ctx, vp)));
+    const found = await colourRuns(page, i, ctx, vp);
+    runs.push(...found);
+    if (!found.length) {
+      const note = document.createElement('div');
+      note.className = 'page-note';
+      note.textContent = 'หน้านี้ไม่มีตัวหนังสือให้แปลง (เป็นไฟล์ที่แปลงแล้ว หรือไฟล์สแกน) — กด "แก้ไข" แล้วลากกรอบ พิมพ์ข้อความเอง';
+      el.append(note);
+    }
     enableDrawing(pv, i);
   }
 }
@@ -154,7 +387,7 @@ function enableDrawing(pv: PageView, pageIndex: number) {
   };
   pv.overlay.addEventListener('pointerdown', (e) => {
     if (e.target !== pv.overlay) return;
-    pv.overlay.setPointerCapture(e.pointerId);
+    try { pv.overlay.setPointerCapture(e.pointerId); } catch { /* synthetic or already released pointer */ }
     start = local(e);
     draft = document.createElement('div');
     draft.className = 'draft';
@@ -188,6 +421,7 @@ function enableDrawing(pv: PageView, pageIndex: number) {
 
 function refresh() {
   saveBtn.disabled = !boxes.length;
+  syncColourChips();
   hintEl.hidden = boxes.length > 0;
   for (const pv of pages) pv.overlay.querySelectorAll('.rect').forEach((n) => n.remove());
   previews.clear();
@@ -222,9 +456,23 @@ async function drawRect(box: PdfBox, n: number) {
   await paintPreview(box, c);
 }
 
+async function source(id = styleSel.value): Promise<{ src: GlyphSource; st: HandStyle }> {
+  if (id !== MINE) {
+    const st = PRESETS.find((p) => p.id === id) ?? PRESETS[0];
+    return { src: await loadFont(st.font), st };
+  }
+  if (!mine) {
+    const all = Object.values(samples).flat().map(toPx);
+    mine = {
+      src: new UserSource(await loadFont('itim'), samples, GUIDE),
+      st: { ...PRESETS[0], id: MINE, name: 'ลายมือของฉัน', slant: measureSlant(all), wobble: 2, bounce: 0.02, sizeJitter: 0.04 },
+    };
+  }
+  return mine;
+}
+
 async function compose(box: PdfBox) {
-  const st = style();
-  const src = await loadFont(st.font);
+  const { src, st } = await source();
   const maxSize = Math.max(8, box.textSize * 1.15);
   return composeBox(box.text, src, st, { w: box.w, h: box.h }, {
     maxSize, minSize: Math.min(7, maxSize), seed: box.id * 7919, natural: Number(naturalIn.value),
@@ -288,7 +536,7 @@ function setActive(id: number) {
 
 styleSel.addEventListener('change', refresh);
 inkSel.addEventListener('change', refresh);
-naturalIn.addEventListener('change', refresh);
+naturalIn.addEventListener('change', () => { buildCards(); refresh(); });
 
 saveBtn.addEventListener('click', async () => {
   if (!pdfBytes) return;
@@ -303,7 +551,7 @@ saveBtn.addEventListener('click', async () => {
       flat.set(p, await flattenPage(doc!, p, boxes.filter((b) => b.page === p)));
     }
     const out = await writePdf(pdfBytes, inks, ink(), flat);
-    const name = (fileInput.files?.[0]?.name ?? 'document.pdf').replace(/\.pdf$/i, '') + '-handwriting.pdf';
+    const name = fileName.replace(/\.pdf$/i, '') + '-handwriting.pdf';
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([out as unknown as BlobPart], { type: 'application/pdf' }));
     a.download = name;
@@ -311,6 +559,6 @@ saveBtn.addEventListener('click', async () => {
     setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
   } finally {
     saveBtn.disabled = false;
-    saveBtn.textContent = 'บันทึก PDF';
+    saveBtn.textContent = 'ดาวน์โหลด PDF';
   }
 });

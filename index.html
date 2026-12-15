@@ -3,40 +3,83 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>ลายมือไทย</title>
+    <title>แปลงลายมือ</title>
     <link rel="stylesheet" href="/src/app/style.css" />
   </head>
-  <body>
+  <body class="mode-start">
     <header class="bar">
-      <h1>ลายมือไทย</h1>
-      <label class="btn primary">
-        เปิด PDF
-        <input id="file" type="file" accept="application/pdf" hidden />
-      </label>
-      <label class="field">สไตล์
-        <select id="style"></select>
-      </label>
-      <label class="field">หมึก
-        <select id="ink">
-          <option value="0.10,0.22,0.69">น้ำเงิน</option>
-          <option value="0.08,0.08,0.10">ดำ</option>
-          <option value="0.75,0.10,0.12">แดง</option>
-        </select>
-      </label>
-      <label class="field">ความเป็นธรรมชาติ
-        <input id="natural" type="range" min="0" max="2" step="0.1" value="1" />
-      </label>
-      <button id="save" class="btn" disabled>บันทึก PDF</button>
+      <h1>แปลงลายมือ</h1>
+      <input id="file" type="file" accept="application/pdf" hidden />
+      <select id="style" hidden></select>
+      <select id="ink" hidden>
+        <option value="0.10,0.22,0.69">น้ำเงิน</option>
+        <option value="0.08,0.08,0.10">ดำ</option>
+        <option value="0.75,0.10,0.12">แดง</option>
+      </select>
     </header>
+
+    <div id="padView" class="pad-view" hidden>
+      <div class="pad-card">
+        <div class="pad-head">
+          <h2>ลายมือของฉัน</h2>
+          <button class="btn" data-close>เสร็จ</button>
+        </div>
+        <p class="muted small">เขียน 10 ตัวหลักให้ครบ แอปจะใช้ลายมือจริงของคุณ ตัวไหนเขียนหลายรอบ แอปจะสลับใช้ให้ดูเป็นธรรมชาติ · เก็บไว้ในเครื่องนี้เท่านั้น</p>
+        <div class="chips" data-chips></div>
+        <p class="pad-label" data-label></p>
+        <canvas class="pad" data-pad></canvas>
+        <div class="pad-actions">
+          <button class="btn" data-undo>ย้อนเส้น</button>
+          <button class="btn" data-clear>ล้าง</button>
+          <button class="btn primary" data-keep>เก็บตัวนี้</button>
+          <input class="add" data-add maxlength="2" placeholder="+ ตัวอื่น" />
+        </div>
+        <div class="thumbs" data-thumbs></div>
+        <canvas class="pad-preview" data-preview></canvas>
+      </div>
+    </div>
+
+    <section class="picker">
+      <div class="picker-row">
+        <span class="picker-label">เลือกลายมือ</span>
+        <div id="styleCards" class="cards"></div>
+      </div>
+      <div class="picker-row">
+        <span class="picker-label">สีหมึก</span>
+        <div id="inkDots" class="dots"></div>
+        <label class="natural">ความเป็นธรรมชาติ
+          <span class="muted small">เป๊ะ</span>
+          <input id="natural" type="range" min="0" max="2" step="0.1" value="1" />
+          <span class="muted small">เหมือนคนเขียน</span>
+        </label>
+      </div>
+      <div class="picker-row">
+        <span class="picker-label">แปลงส่วนไหน</span>
+        <div id="convertChips" class="chips"></div>
+      </div>
+    </section>
 
     <main class="layout">
       <section id="pages" class="pages">
-        <div class="empty">
-          <p><b>เปิด PDF</b> แล้วลากกรอบบนส่วนที่อยากให้เป็นลายมือ</p>
-          <p class="muted">ส่วนนอกกรอบจะเหมือนเดิมทุกอย่าง · ไฟล์ไม่ถูกส่งออกจากเครื่องคุณ</p>
+        <div class="hero">
+          <h2 class="hero-title">แปลงลายมือ</h2>
+          <svg class="hero-line" viewBox="0 0 300 16" preserveAspectRatio="none" aria-hidden="true"><path d="M4 10 C 60 2, 110 15, 160 8 S 250 4, 296 9" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>
+          <p class="hero-sub">เปลี่ยนคำตอบในไฟล์ PDF ให้เป็นลายมือเขียน · ไทยและอังกฤษ</p>
         </div>
+        <label for="file" class="drop" id="drop">
+          <svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M6 10l6-6 6 6"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+          <span class="drop-title">แนบไฟล์ PDF</span>
+          <span class="muted">กดเลือก หรือลากไฟล์มาวางตรงนี้ · แปลงเป็นลายมือให้ทันที</span>
+          <span class="muted small">ไฟล์ไม่ถูกส่งออกจากเครื่องคุณ</span>
+        </label>
+        <ol class="steps">
+          <li><b>1</b>แนบไฟล์</li>
+          <li><b>2</b>เลือกลายมือ</li>
+          <li><b>3</b>ดาวน์โหลด</li>
+        </ol>
       </section>
       <aside class="panel">
+        <button id="toPreview" class="btn wide">ดูผลลัพธ์</button>
         <h2>เลือกตามสีตัวอักษร</h2>
         <p class="muted small">กดสีที่อยากเปลี่ยน แอปสร้างกรอบให้ทุกหน้า</p>
         <div id="colors" class="chips"><span class="muted">เปิด PDF ก่อน</span></div>
@@ -45,6 +88,11 @@
         <ol id="boxes" class="boxes"></ol>
       </aside>
     </main>
+    <div class="actions">
+      <label for="file" class="btn">เปลี่ยนไฟล์</label>
+      <button id="toEdit" class="btn">แก้ไข</button>
+      <button id="save" class="btn primary big" disabled>ดาวน์โหลด PDF</button>
+    </div>
     <script type="module" src="/src/app/main.ts"></script>
   </body>
 </html>

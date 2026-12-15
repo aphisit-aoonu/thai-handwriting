@@ -117,7 +117,9 @@ export function composeBox(
           const sy = -ly * k;
           return f(ox + sx * cos - sy * sin) + ' ' + f(oy + sx * sin + sy * cos);
         };
-        for (const c of g.shape.path.commands) {
+        const vs = g.role === 'base' || g.role === 'spacing' ? src.variants?.(g.ch) : undefined;
+        const shape = vs && vs.length > 1 ? vs[Math.floor(rand() * vs.length)] : g.shape;
+        for (const c of shape.path.commands) {
           if (c.type === 'M') cur.push('M' + P(c.x, c.y));
           else if (c.type === 'L') cur.push('L' + P(c.x, c.y));
           else if (c.type === 'Q') cur.push('Q' + P(c.x1, c.y1) + ' ' + P(c.x, c.y));
