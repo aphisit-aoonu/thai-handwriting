@@ -473,7 +473,7 @@ async function source(id = styleSel.value): Promise<{ src: GlyphSource; st: Hand
 
 async function compose(box: PdfBox) {
   const { src, st } = await source();
-  const maxSize = Math.max(8, box.textSize * 1.15);
+  const maxSize = Math.max(6, box.textSize * Number(sizeIn.value));
   return composeBox(box.text, src, st, { w: box.w, h: box.h }, {
     maxSize, minSize: Math.min(7, maxSize), seed: box.id * 7919, natural: Number(naturalIn.value),
   });
@@ -498,6 +498,8 @@ async function paintPreview(box: PdfBox, c: HTMLCanvasElement) {
   ctx.globalAlpha = 1;
   const warn = document.querySelector<HTMLElement>(`[data-warn="${box.id}"]`);
   if (warn) warn.hidden = !out.overflow;
+  if (out.overflow) overflowIds.add(box.id); else overflowIds.delete(box.id);
+  showFitNote();
 }
 
 function boxItem(box: PdfBox, n: number) {
@@ -537,6 +539,22 @@ function setActive(id: number) {
 styleSel.addEventListener('change', refresh);
 inkSel.addEventListener('change', refresh);
 naturalIn.addEventListener('change', () => { buildCards(); refresh(); });
+
+const sizeIn = $<HTMLInputElement>('size');
+const sizeVal = $('sizeVal');
+const fitNote = $('fitNote');
+const overflowIds = new Set<number>();
+function showFitNote() {
+  const live = boxes.filter((b) => overflowIds.has(b.id)).length;
+  fitNote.hidden = !live;
+  fitNote.textContent = `${live} กรอบข้อความยาวเกินกรอบ — ลดขนาด หรือกด "แก้ไข" เพื่อขยายกรอบ/ตัดข้อความ`;
+}
+let sizeT = 0;
+sizeIn.addEventListener('input', () => {
+  sizeVal.textContent = `${Math.round(Number(sizeIn.value) * 100)}%`;
+  clearTimeout(sizeT);
+  sizeT = window.setTimeout(refresh, 60);
+});
 
 saveBtn.addEventListener('click', async () => {
   if (!pdfBytes) return;

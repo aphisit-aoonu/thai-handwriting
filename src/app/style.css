@@ -150,6 +150,9 @@ body {
 .mode-start .picker { display: none; }
 .natural { display: inline-flex; align-items: center; gap: 8px; margin-left: 16px; color: var(--muted); font-weight: 600; flex-wrap: wrap; }
 .natural .small { margin: 0; font-weight: 400; }
+.natural.size { margin-left: 0; }
+.natural.size b { min-width: 44px; color: var(--accent); }
+.fit-note { padding: 6px 12px; border-radius: 10px; background: #fff4e5; border: 1px solid #f5c26b; color: var(--warn); font-size: 14px; }
 .chip.on { border-color: var(--accent); background: var(--accent-soft); font-weight: 700; }
 .chip.strong { border-color: var(--accent); color: var(--accent); font-weight: 700; }
 .picker .chip { padding: 8px 14px; }
