@@ -19,9 +19,6 @@ const inkSel = $<HTMLSelectElement>('ink');
 const saveBtn = $<HTMLButtonElement>('save');
 const naturalIn = $<HTMLInputElement>('natural');
 const pagesEl = $('pages');
-const boxesEl = $('boxes');
-const hintEl = $('hint');
-const colorsEl = $('colors');
 let runs: TextRun[] = [];
 
 const MINE = 'mine';
@@ -174,6 +171,7 @@ type Mode = 'start' | 'preview' | 'edit';
 function setMode(m: Mode) {
   document.body.classList.remove('mode-start', 'mode-preview', 'mode-edit');
   document.body.classList.add(`mode-${m}`);
+  if (m !== 'edit') closeEditor();
   if (m !== 'start') buildCards();
   relayout();
 }
@@ -190,7 +188,6 @@ async function loadFile(f: File) {
   boxColour.clear();
   setMode('preview');
   pagesEl.innerHTML = '<div class="loading">กำลังแปลงเป็นลายมือ…</div>';
-  colorsEl.innerHTML = '<span class="muted">กำลังอ่านสีตัวอักษร…</span>';
   await renderPages();
   showColours();
   for (const c of colourList) if (!isQuestionColour(c.id)) await addBoxesForColour(c.id);
@@ -272,15 +269,8 @@ function showColours() {
     counts.set(b.id, c);
   }
   colourList = [...counts.values()].sort((a, b) => b.n - a.n);
-  colorsEl.innerHTML = '';
   convertEl.innerHTML = '';
-  if (!colourList.length) {
-    colorsEl.innerHTML = '<span class="muted">ไฟล์นี้ไม่มีข้อความให้เลือก (อาจเป็นไฟล์สแกน) — ลากกรอบแล้วพิมพ์เองได้</span>';
-  }
-  for (const c of colourList) {
-    colorsEl.append(colourChip(c));
-    convertEl.append(colourChip(c));
-  }
+  for (const c of colourList) convertEl.append(colourChip(c));
   const all = document.createElement('button');
   all.className = 'chip strong';
   all.textContent = 'แปลงทั้งหมด';
@@ -387,6 +377,7 @@ function enableDrawing(pv: PageView, pageIndex: number) {
   };
   pv.overlay.addEventListener('pointerdown', (e) => {
     if (e.target !== pv.overlay) return;
+    closeEditor();
     try { pv.overlay.setPointerCapture(e.pointerId); } catch { /* synthetic or already released pointer */ }
     start = local(e);
     draft = document.createElement('div');
@@ -416,23 +407,21 @@ function enableDrawing(pv: PageView, pageIndex: number) {
     boxes.push(box);
     active = box.id;
     refresh();
+    openEditor(box);
   });
 }
 
 function refresh() {
   saveBtn.disabled = !boxes.length;
   syncColourChips();
-  hintEl.hidden = boxes.length > 0;
   for (const pv of pages) pv.overlay.querySelectorAll('.rect').forEach((n) => n.remove());
   previews.clear();
-  boxesEl.innerHTML = '';
-  boxes.forEach((box, i) => {
-    drawRect(box, i + 1);
-    boxesEl.append(boxItem(box, i + 1));
-  });
+  boxes.forEach(drawRect);
+  const open = boxes.find((b) => b.id === editing);
+  if (open) placeEditor(open); else closeEditor();
 }
 
-async function drawRect(box: PdfBox, n: number) {
+async function drawRect(box: PdfBox) {
   const pv = pages[box.page];
   const [x0, , , y1] = pv.viewBox;
   const r = document.createElement('div');
@@ -443,13 +432,10 @@ async function drawRect(box: PdfBox, n: number) {
   const c = document.createElement('canvas');
   c.width = Math.round(w * devicePixelRatio);
   c.height = Math.round(h * devicePixelRatio);
-  const tag = document.createElement('div');
-  tag.className = 'tag';
-  tag.textContent = String(n);
-  r.append(c, tag);
-  r.addEventListener('pointerdown', () => {
-    setActive(box.id);
-    boxesEl.children[boxes.indexOf(box)]?.querySelector('textarea')?.focus();
+  r.append(c);
+  r.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    openEditor(box);
   });
   pv.overlay.append(r);
   previews.set(box.id, c);
@@ -502,39 +488,66 @@ async function paintPreview(box: PdfBox, c: HTMLCanvasElement) {
   showFitNote();
 }
 
-function boxItem(box: PdfBox, n: number) {
-  const li = document.createElement('li');
-  if (box.id === active) li.className = 'active';
-  li.innerHTML = `
-    <div class="head"><span>กรอบ ${n} · หน้า ${box.page + 1}</span><button class="link" data-del>ลบ</button></div>
-    <textarea placeholder="พิมพ์ข้อความที่จะเขียนในกรอบนี้"></textarea>
-    <div class="warn" data-warn="${box.id}" hidden>ข้อความยาวเกินกรอบ — ขยายกรอบหรือตัดข้อความ</div>`;
-  const ta = li.querySelector('textarea')!;
-  ta.value = box.text;
-  let t = 0;
-  ta.addEventListener('input', () => {
-    box.text = ta.value;
-    clearTimeout(t);
-    t = window.setTimeout(() => {
-      const c = previews.get(box.id);
-      if (c) paintPreview(box, c);
-    }, 120);
-  });
-  ta.addEventListener('focus', () => setActive(box.id));
-  li.querySelector('[data-del]')!.addEventListener('click', () => {
-    boxes = boxes.filter((b) => b !== box);
-    refresh();
-  });
-  return li;
-}
+const editor = $('boxEditor');
+const editorText = editor.querySelector('textarea')!;
+const editorWarn = editor.querySelector<HTMLElement>('.warn')!;
+let editing = 0;
 
 function setActive(id: number) {
   active = id;
-  boxes.forEach((b, i) => {
-    previews.get(b.id)?.parentElement?.classList.toggle('active', b.id === id);
-    boxesEl.children[i]?.classList.toggle('active', b.id === id);
-  });
+  for (const b of boxes) previews.get(b.id)?.parentElement?.classList.toggle('active', b.id === id);
 }
+
+function placeEditor(box: PdfBox) {
+  const pv = pages[box.page];
+  const [x0, , , y1] = pv.viewBox;
+  const left = (box.x - x0) * pv.scale;
+  const bottom = (y1 - box.y) * pv.scale;
+  const top = (y1 - (box.y + box.h)) * pv.scale;
+  pv.overlay.append(editor);
+  editor.hidden = false;
+  const w = Math.min(360, pv.overlay.clientWidth - 16);
+  editor.style.width = `${w}px`;
+  editor.style.left = `${Math.max(8, Math.min(left, pv.overlay.clientWidth - w - 8))}px`;
+  const below = bottom + 8 + editor.offsetHeight < pv.overlay.clientHeight;
+  editor.style.top = `${below ? bottom + 8 : Math.max(8, top - editor.offsetHeight - 8)}px`;
+  editorWarn.dataset.warn = String(box.id);
+  editorWarn.hidden = !overflowIds.has(box.id);
+}
+
+function openEditor(box: PdfBox) {
+  if (!document.body.classList.contains('mode-edit')) return;
+  editing = box.id;
+  setActive(box.id);
+  editorText.value = box.text;
+  placeEditor(box);
+  editorText.focus();
+}
+
+function closeEditor() {
+  editing = 0;
+  editor.hidden = true;
+  setActive(0);
+}
+
+let editT = 0;
+editorText.addEventListener('input', () => {
+  const box = boxes.find((b) => b.id === editing);
+  if (!box) return;
+  box.text = editorText.value;
+  clearTimeout(editT);
+  editT = window.setTimeout(() => {
+    const c = previews.get(box.id);
+    if (c) paintPreview(box, c);
+  }, 120);
+});
+editor.addEventListener('pointerdown', (e) => e.stopPropagation());
+editor.querySelector('[data-done]')!.addEventListener('click', closeEditor);
+editor.querySelector('[data-del]')!.addEventListener('click', () => {
+  boxes = boxes.filter((b) => b.id !== editing);
+  closeEditor();
+  refresh();
+});
 
 styleSel.addEventListener('change', refresh);
 inkSel.addEventListener('change', refresh);

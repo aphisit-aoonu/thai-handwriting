@@ -92,19 +92,20 @@
           <li><b>3</b>ดาวน์โหลด</li>
         </ol>
       </section>
-      <aside class="panel">
-        <button id="toPreview" class="btn wide">ดูผลลัพธ์</button>
-        <h2>เลือกตามสีตัวอักษร</h2>
-        <p class="muted small">กดสีที่อยากเปลี่ยน แอปสร้างกรอบให้ทุกหน้า</p>
-        <div id="colors" class="chips"><span class="muted">เปิด PDF ก่อน</span></div>
-        <h2 class="mt">กรอบที่เลือก</h2>
-        <p id="hint" class="muted">ยังไม่มีกรอบ — ลากบนหน้ากระดาษเพื่อสร้าง</p>
-        <ol id="boxes" class="boxes"></ol>
-      </aside>
     </main>
+    <div id="boxEditor" class="box-editor" hidden>
+      <textarea placeholder="พิมพ์ข้อความที่จะเขียนในกรอบนี้"></textarea>
+      <div class="warn" hidden>ข้อความยาวเกินกรอบ — ลดขนาดตัวอักษร หรือตัดข้อความ</div>
+      <div class="box-editor-row">
+        <button class="btn danger" data-del>ลบกรอบ</button>
+        <button class="btn primary" data-done>เสร็จ</button>
+      </div>
+    </div>
     <div class="actions">
+      <span class="edit-hint">ลากบนกระดาษ = สร้างกรอบ · กดกรอบ = แก้ข้อความ/ลบ</span>
       <label for="file" class="btn">เปลี่ยนไฟล์</label>
       <button id="toEdit" class="btn">แก้ไข</button>
+      <button id="toPreview" class="btn">ดูผลลัพธ์</button>
       <button id="save" class="btn primary big" disabled>ดาวน์โหลด PDF</button>
     </div>
     <script type="module" src="/src/app/main.ts"></script>
