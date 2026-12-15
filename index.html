@@ -40,32 +40,36 @@
     </div>
 
     <section class="picker">
-      <div class="picker-row">
-        <span class="picker-label">เลือกลายมือ</span>
+      <div class="sec">
+        <h3 class="sec-title">ลายมือ</h3>
         <div id="styleCards" class="cards"></div>
       </div>
-      <div class="picker-row">
-        <span class="picker-label">สีหมึก</span>
-        <div id="inkDots" class="dots"></div>
-        <label class="natural">ความเป็นธรรมชาติ
-          <span class="muted small">เป๊ะ</span>
-          <input id="natural" type="range" min="0" max="2" step="0.1" value="1" />
-          <span class="muted small">เหมือนคนเขียน</span>
-        </label>
+      <div class="tiles">
+        <div class="tile">
+          <h3 class="sec-title">สีหมึก</h3>
+          <div id="inkDots" class="dots"></div>
+        </div>
+        <div class="tile">
+          <h3 class="sec-title">ขนาดตัวอักษร <b id="sizeVal">100%</b></h3>
+          <div class="range">
+            <span>เล็ก</span>
+            <input id="size" type="range" min="0.5" max="1.3" step="0.05" value="1" />
+            <span>ใหญ่</span>
+          </div>
+        </div>
+        <div class="tile">
+          <h3 class="sec-title">ความเป็นธรรมชาติ</h3>
+          <div class="range">
+            <span>เป๊ะ</span>
+            <input id="natural" type="range" min="0" max="2" step="0.1" value="1" />
+            <span>เหมือนคนเขียน</span>
+          </div>
+        </div>
       </div>
-      <div class="picker-row">
-        <span class="picker-label">ขนาดตัวอักษร</span>
-        <label class="natural size">
-          <span class="muted small">เล็ก</span>
-          <input id="size" type="range" min="0.5" max="1.3" step="0.05" value="1" />
-          <span class="muted small">ใหญ่</span>
-          <b id="sizeVal">100%</b>
-        </label>
-        <span id="fitNote" class="fit-note" hidden></span>
-      </div>
-      <div class="picker-row">
-        <span class="picker-label">แปลงส่วนไหน</span>
+      <div class="sec">
+        <h3 class="sec-title">แปลงส่วนไหน <span class="sec-hint">กดเพื่อเปิด/ปิดทีละกลุ่ม</span></h3>
         <div id="convertChips" class="chips"></div>
+        <div id="fitNote" class="fit-note" hidden></div>
       </div>
     </section>
 
