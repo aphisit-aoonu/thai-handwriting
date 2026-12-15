@@ -17,6 +17,7 @@ const fileInput = $<HTMLInputElement>('file');
 const styleSel = $<HTMLSelectElement>('style');
 const inkSel = $<HTMLSelectElement>('ink');
 const saveBtn = $<HTMLButtonElement>('save');
+const saveLabel = $('saveLabel');
 const naturalIn = $<HTMLInputElement>('natural');
 const pagesEl = $('pages');
 let runs: TextRun[] = [];
@@ -167,11 +168,11 @@ const style = () => PRESETS.find((p) => p.id === styleSel.value) ?? PRESETS[0];
 const ink = () => inkSel.value.split(',').map(Number) as [number, number, number];
 const inkCss = () => `rgb(${ink().map((v) => Math.round(v * 255)).join(',')})`;
 
-type Mode = 'start' | 'preview' | 'edit';
+type Mode = 'start' | 'preview';
 function setMode(m: Mode) {
-  document.body.classList.remove('mode-start', 'mode-preview', 'mode-edit');
+  document.body.classList.remove('mode-start', 'mode-preview');
   document.body.classList.add(`mode-${m}`);
-  if (m !== 'edit') closeEditor();
+  closeEditor();
   if (m !== 'start') buildCards();
   relayout();
 }
@@ -191,8 +192,10 @@ async function loadFile(f: File) {
   await renderPages();
   showColours();
   for (const c of colourList) if (!isQuestionColour(c.id)) await addBoxesForColour(c.id);
+  markSaved();
+  clearHistory();
   refresh();
-  if (!colourList.length) setMode('edit');
+  setTool(colourList.length ? 'select' : 'add');
 }
 
 fileInput.addEventListener('change', async () => {
@@ -208,8 +211,69 @@ addEventListener('drop', async (e) => {
   if (f) await loadFile(f);
 });
 
-$('toEdit').addEventListener('click', () => setMode('edit'));
-$('toPreview').addEventListener('click', () => setMode('preview'));
+type Snap = { boxes: PdfBox[]; colour: [number, string][] };
+const snap = (): Snap => ({ boxes: boxes.map((b) => ({ ...b })), colour: [...boxColour] });
+const snapKey = (s: Snap) => JSON.stringify(s);
+let dirty = false;
+let saved: Snap = { boxes: [], colour: [] };
+let past: Snap[] = [];
+let future: Snap[] = [];
+const undoBtn = $<HTMLButtonElement>('undoEdits');
+const redoBtn = $<HTMLButtonElement>('redoEdits');
+
+function setDirty(d: boolean) {
+  dirty = d;
+  document.body.classList.toggle('dirty', d);
+  saveBtn.disabled = !boxes.length || d;
+  saveBtn.title = d ? 'กดบันทึกก่อน แล้วค่อยดาวน์โหลด' : '';
+  undoBtn.disabled = !past.length;
+  redoBtn.disabled = !future.length;
+}
+function markSaved() {
+  saved = snap();
+  setDirty(false);
+}
+function clearHistory() {
+  past = [];
+  future = [];
+  setDirty(dirty);
+}
+/** Call right before a change so it can be undone. */
+function remember() {
+  past.push(snap());
+  if (past.length > 100) past.shift();
+  future = [];
+  setDirty(true);
+}
+function restore(s: Snap) {
+  closeEditor();
+  boxes = s.boxes.map((b) => ({ ...b }));
+  boxColour.clear();
+  for (const [k, v] of s.colour) boxColour.set(k, v);
+  setDirty(snapKey(s) !== snapKey(saved));
+  refresh();
+}
+function undo() {
+  const s = past.pop();
+  if (!s) return;
+  future.push(snap());
+  restore(s);
+}
+function redo() {
+  const s = future.pop();
+  if (!s) return;
+  past.push(snap());
+  restore(s);
+}
+$('saveEdits').addEventListener('click', () => { closeEditor(); markSaved(); });
+undoBtn.addEventListener('click', undo);
+redoBtn.addEventListener('click', redo);
+addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey || e.metaKey) || (e.target as HTMLElement).tagName === 'TEXTAREA') return;
+  const k = e.key.toLowerCase();
+  if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
+  else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); redo(); }
+});
 
 let resizeT = 0;
 addEventListener('resize', () => { clearTimeout(resizeT); resizeT = window.setTimeout(relayout, 150); });
@@ -251,14 +315,9 @@ const boxColour = new Map<number, string>();
 let colourList: { id: string; name: string; n: number; rgb: [number, number, number] }[] = [];
 const isQuestionColour = (id: string) => id === 'black' || id === 'gray';
 
-function colourChip(c: (typeof colourList)[number]) {
-  const btn = document.createElement('button');
-  btn.className = 'chip';
-  btn.dataset.colour = c.id;
-  btn.innerHTML = `<i style="background:rgb(${c.rgb.map(Math.round).join(',')})"></i>ตัวสี${c.name} <small>${c.n}</small>`;
-  btn.addEventListener('click', () => toggleColour(c.id));
-  return btn;
-}
+type Preset = 'answers' | 'all' | 'manual';
+const answerColours = () => colourList.filter((c) => !isQuestionColour(c.id)).map((c) => c.id);
+const colourOn = (id: string) => boxes.some((b) => boxColour.get(b.id) === id);
 
 function showColours() {
   const counts = new Map<string, (typeof colourList)[number]>();
@@ -269,25 +328,56 @@ function showColours() {
     counts.set(b.id, c);
   }
   colourList = [...counts.values()].sort((a, b) => b.n - a.n);
-  convertEl.innerHTML = '';
-  for (const c of colourList) convertEl.append(colourChip(c));
-  const all = document.createElement('button');
-  all.className = 'chip strong';
-  all.textContent = 'แปลงทั้งหมด';
-  all.addEventListener('click', convertAll);
-  const own = document.createElement('button');
-  own.className = 'chip';
-  own.textContent = 'เลือกเอง (ลากกรอบ)';
-  own.addEventListener('click', () => setMode('edit'));
-  if (colourList.length) convertEl.append(all);
-  convertEl.append(own);
+  const noAnswers = !answerColours().length;
+  convertEl.innerHTML = `
+    <div class="seg conv-seg">
+      <button data-preset="answers"${noAnswers ? ' disabled' : ''}>เฉพาะคำตอบ (ตัวสี)</button>
+      <button data-preset="all"${colourList.length ? '' : ' disabled'}>ทั้งหน้า</button>
+      <button data-preset="manual">เลือกเองบนกระดาษ</button>
+    </div>
+    ${noAnswers && colourList.length ? '<p class="conv-note">ไฟล์นี้คำตอบเป็นตัวดำเหมือนโจทย์ แยกให้อัตโนมัติไม่ได้ — กด "เลือกเองบนกระดาษ" แล้วลากตรงคำตอบ</p>' : ''}
+    <div class="conv-colours"></div>`;
+  const list = convertEl.querySelector('.conv-colours')!;
+  for (const c of colourList) {
+    const l = document.createElement('label');
+    l.className = 'cbox';
+    l.innerHTML = `<input type="checkbox" data-colour="${c.id}" /><i style="background:rgb(${c.rgb.map(Math.round).join(',')})"></i>ตัวสี${c.name}`;
+    l.querySelector('input')!.addEventListener('change', (e) => toggleColour(c.id, (e.target as HTMLInputElement).checked));
+    list.append(l);
+  }
+  for (const b of Array.from(convertEl.querySelectorAll<HTMLButtonElement>('[data-preset]'))) {
+    b.addEventListener('click', () => applyPreset(b.dataset.preset as Preset));
+  }
 }
 
 function syncColourChips() {
-  const on = new Set(boxColour.values());
-  const live = new Set(boxes.map((b) => boxColour.get(b.id)));
-  for (const btn of Array.from(document.querySelectorAll<HTMLButtonElement>('button[data-colour]'))) {
-    btn.classList.toggle('on', on.has(btn.dataset.colour!) && live.has(btn.dataset.colour!));
+  for (const cb of Array.from(convertEl.querySelectorAll<HTMLInputElement>('input[data-colour]'))) cb.checked = colourOn(cb.dataset.colour!);
+  const on = colourList.filter((c) => colourOn(c.id)).map((c) => c.id).sort().join();
+  const preset: Preset | '' = !on ? 'manual' : on === [...answerColours()].sort().join() ? 'answers' : on === colourList.map((c) => c.id).sort().join() ? 'all' : '';
+  for (const b of Array.from(convertEl.querySelectorAll<HTMLElement>('[data-preset]'))) b.classList.toggle('on', b.dataset.preset === preset);
+}
+
+async function setColours(want: string[]) {
+  if (busy) return;
+  busy = true;
+  try {
+    const before = snap();
+    const wasDirty = dirty;
+    boxes = boxes.filter((b) => !boxColour.has(b.id) || want.includes(boxColour.get(b.id)!));
+    past.push(before);
+    future = [];
+    for (const id of want) if (!colourOn(id)) await addBoxesForColour(id);
+    if (!wasDirty) markSaved(); else setDirty(true);
+    refresh();
+  } finally { busy = false; }
+}
+
+async function applyPreset(p: Preset) {
+  if (p === 'answers') await setColours(answerColours());
+  else if (p === 'all') await setColours(colourList.map((c) => c.id));
+  else {
+    await setColours([]);
+    setTool('add');
   }
 }
 
@@ -303,23 +393,9 @@ async function addBoxesForColour(id: string) {
 }
 
 let busy = false;
-async function toggleColour(id: string) {
-  if (busy) return;
-  busy = true;
-  try {
-    if (boxes.some((b) => boxColour.get(b.id) === id)) boxes = boxes.filter((b) => boxColour.get(b.id) !== id);
-    else await addBoxesForColour(id);
-    refresh();
-  } finally { busy = false; }
-}
-
-async function convertAll() {
-  if (busy) return;
-  busy = true;
-  try {
-    for (const c of colourList) if (!boxes.some((b) => boxColour.get(b.id) === c.id)) await addBoxesForColour(c.id);
-    refresh();
-  } finally { busy = false; }
+async function toggleColour(id: string, on: boolean) {
+  const want = colourList.filter((c) => (c.id === id ? on : colourOn(c.id))).map((c) => c.id);
+  await setColours(want);
 }
 
 async function renderPages() {
@@ -378,6 +454,7 @@ function enableDrawing(pv: PageView, pageIndex: number) {
   pv.overlay.addEventListener('pointerdown', (e) => {
     if (e.target !== pv.overlay) return;
     closeEditor();
+    if (tool !== 'add') return;
     try { pv.overlay.setPointerCapture(e.pointerId); } catch { /* synthetic or already released pointer */ }
     start = local(e);
     draft = document.createElement('div');
@@ -404,15 +481,17 @@ function enableDrawing(pv: PageView, pageIndex: number) {
     const geom = { page: pageIndex, x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y };
     const found = doc ? await textInBox(doc, geom) : { text: '', size: 0 };
     const box: PdfBox = { id: nextId++, ...geom, text: found.text, textSize: found.size || 14 };
+    remember();
     boxes.push(box);
     active = box.id;
     refresh();
+    setTool('select');
     openEditor(box);
   });
 }
 
 function refresh() {
-  saveBtn.disabled = !boxes.length;
+  saveBtn.disabled = !boxes.length || dirty;
   syncColourChips();
   for (const pv of pages) pv.overlay.querySelectorAll('.rect').forEach((n) => n.remove());
   previews.clear();
@@ -492,6 +571,7 @@ const editor = $('boxEditor');
 const editorText = editor.querySelector('textarea')!;
 const editorWarn = editor.querySelector<HTMLElement>('.warn')!;
 let editing = 0;
+let typedThisOpen = false;
 
 function setActive(id: number) {
   active = id;
@@ -506,18 +586,20 @@ function placeEditor(box: PdfBox) {
   const top = (y1 - (box.y + box.h)) * pv.scale;
   pv.overlay.append(editor);
   editor.hidden = false;
-  const w = Math.min(360, pv.overlay.clientWidth - 16);
-  editor.style.width = `${w}px`;
-  editor.style.left = `${Math.max(8, Math.min(left, pv.overlay.clientWidth - w - 8))}px`;
-  const below = bottom + 8 + editor.offsetHeight < pv.overlay.clientHeight;
-  editor.style.top = `${below ? bottom + 8 : Math.max(8, top - editor.offsetHeight - 8)}px`;
+  Object.assign(editor.style, {
+    left: `${left}px`, top: `${top}px`,
+    width: `${Math.max(120, box.w * pv.scale)}px`, height: `${Math.max(36, bottom - top)}px`,
+  });
+  editorText.style.fontSize = `${Math.max(12, box.textSize * pv.scale)}px`;
+  editor.classList.toggle('tools-below', top < 48);
   editorWarn.dataset.warn = String(box.id);
   editorWarn.hidden = !overflowIds.has(box.id);
 }
 
 function openEditor(box: PdfBox) {
-  if (!document.body.classList.contains('mode-edit')) return;
+  if (!document.body.classList.contains('mode-preview')) return;
   editing = box.id;
+  typedThisOpen = false;
   setActive(box.id);
   editorText.value = box.text;
   placeEditor(box);
@@ -530,10 +612,26 @@ function closeEditor() {
   setActive(0);
 }
 
+type Tool = 'select' | 'add';
+let tool: Tool = 'select';
+const editHint = $('editHint');
+function setTool(t: Tool) {
+  tool = t;
+  document.body.classList.toggle('tool-add', t === 'add');
+  $('toolAdd').classList.toggle('on', t === 'add');
+  editHint.textContent = t === 'add' ? 'ลากบนกระดาษตรงที่อยากเขียน' : 'กดที่ข้อความบนกระดาษเพื่อแก้ไข';
+  if (t === 'add') closeEditor();
+}
+$('toolAdd').addEventListener('click', () => setTool(tool === 'add' ? 'select' : 'add'));
+
 let editT = 0;
 editorText.addEventListener('input', () => {
   const box = boxes.find((b) => b.id === editing);
   if (!box) return;
+  if (!typedThisOpen) {
+    remember();
+    typedThisOpen = true;
+  }
   box.text = editorText.value;
   clearTimeout(editT);
   editT = window.setTimeout(() => {
@@ -544,6 +642,7 @@ editorText.addEventListener('input', () => {
 editor.addEventListener('pointerdown', (e) => e.stopPropagation());
 editor.querySelector('[data-done]')!.addEventListener('click', closeEditor);
 editor.querySelector('[data-del]')!.addEventListener('click', () => {
+  remember();
   boxes = boxes.filter((b) => b.id !== editing);
   closeEditor();
   refresh();
@@ -572,13 +671,13 @@ sizeIn.addEventListener('input', () => {
 saveBtn.addEventListener('click', async () => {
   if (!pdfBytes) return;
   saveBtn.disabled = true;
-  saveBtn.textContent = 'กำลังบันทึก…';
+  saveLabel.textContent = 'กำลังบันทึก…';
   try {
     const inks = [];
     for (const box of boxes) inks.push({ box, inks: (await compose(box)).inks });
     const flat = new Map<number, Uint8Array>();
     for (const p of new Set(boxes.map((b) => b.page))) {
-      saveBtn.textContent = `กำลังเตรียมหน้า ${p + 1}…`;
+      saveLabel.textContent = `กำลังเตรียมหน้า ${p + 1}…`;
       flat.set(p, await flattenPage(doc!, p, boxes.filter((b) => b.page === p)));
     }
     const out = await writePdf(pdfBytes, inks, ink(), flat);
@@ -590,6 +689,6 @@ saveBtn.addEventListener('click', async () => {
     setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
   } finally {
     saveBtn.disabled = false;
-    saveBtn.textContent = 'ดาวน์โหลด PDF';
+    saveLabel.textContent = 'ดาวน์โหลด PDF';
   }
 });

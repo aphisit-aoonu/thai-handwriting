@@ -67,7 +67,7 @@
         </div>
       </div>
       <div class="sec">
-        <h3 class="sec-title">แปลงส่วนไหน <span class="sec-hint">กดเพื่อเปิด/ปิดทีละกลุ่ม</span></h3>
+        <h3 class="sec-title">แปลงส่วนไหน</h3>
         <div id="convertChips" class="chips"></div>
         <div id="fitNote" class="fit-note" hidden></div>
       </div>
@@ -97,16 +97,42 @@
       <textarea placeholder="พิมพ์ข้อความที่จะเขียนในกรอบนี้"></textarea>
       <div class="warn" hidden>ข้อความยาวเกินกรอบ — ลดขนาดตัวอักษร หรือตัดข้อความ</div>
       <div class="box-editor-row">
-        <button class="btn danger" data-del>ลบกรอบ</button>
-        <button class="btn primary" data-done>เสร็จ</button>
+        <button class="mini danger" data-del title="ลบข้อความนี้">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>
+          ลบ
+        </button>
+        <button class="mini" data-done title="ปิด">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>
+          ตกลง
+        </button>
       </div>
     </div>
-    <div class="actions">
-      <span class="edit-hint">ลากบนกระดาษ = สร้างกรอบ · กดกรอบ = แก้ข้อความ/ลบ</span>
-      <label for="file" class="btn">เปลี่ยนไฟล์</label>
-      <button id="toEdit" class="btn">แก้ไข</button>
-      <button id="toPreview" class="btn">ดูผลลัพธ์</button>
-      <button id="save" class="btn primary big" disabled>ดาวน์โหลด PDF</button>
+    <div class="dock">
+      <button id="toolAdd" class="btn">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6V4h12v2M10 4v14M7 18h6"/><path d="M19 13v8M15 17h8"/></svg>
+        เพิ่มข้อความ
+      </button>
+      <span id="editHint" class="edit-hint">กดที่ข้อความบนกระดาษเพื่อแก้ไข</span>
+      <span class="spacer"></span>
+      <label for="file" class="btn ghost">เปลี่ยนไฟล์</label>
+      <div class="history">
+        <button id="undoEdits" class="btn" title="ย้อนกลับ (Ctrl+Z)" disabled>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>
+          ย้อน
+        </button>
+        <button id="redoEdits" class="btn" title="ทำซ้ำ (Ctrl+Y)" disabled>
+          ทำซ้ำ
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg>
+        </button>
+      </div>
+      <button id="saveEdits" class="btn save-btn when-dirty">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>
+        บันทึก
+      </button>
+      <button id="save" class="btn primary dl-btn" disabled>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 19h14"/></svg>
+        <span id="saveLabel">ดาวน์โหลด PDF</span>
+      </button>
     </div>
     <script type="module" src="/src/app/main.ts"></script>
   </body>
